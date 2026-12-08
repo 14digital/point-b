@@ -12,6 +12,8 @@ interface Tally { sessions: number; grossMinor: number; feeMinor: number | null;
 export interface CourseRevenueRow {
   id: string; title: string; mentorId: string; mentorName: string;
   enrolments: number; grossMinor: number; mentorFeeMinor: number; companyMinor: number; feePaid: boolean; feePaidAt: string | null;
+  /** The fee as agreed, when that was in USD or GBP (mentorFeeMinor is then the PKR equivalent at today's rate). */
+  agreedFeeMinor?: number; agreedFeeCurrency?: Currency;
 }
 export interface FinanceSummary {
   currency: Currency; grossMinor: number; sessions: number;
@@ -56,15 +58,24 @@ export function FinanceBreakdown({ f, period, query, repeatPercent, onChanged, h
         : `${shortPercent(share)} of ${money(f.grossMinor)} gross`)
     : undefined;
 
+  const extras = [
+    { label: "Promo discounts", value: money(f.discountsMinor), show: f.discountsMinor > 0 },
+    { label: "Returning-student sessions", value: String(f.repeatSessions), show: f.repeatSessions > 0 },
+    { label: "Credited to mentee balances", value: money(f.refundedMinor), note: plural(f.refundedCount, "cancelled booking"), show: f.refundedCount > 0 },
+    { label: "Balances held, all mentees", value: money(heldMinor), note: "Owed as future sessions", show: heldMinor > 0 },
+    { label: "Cancelled before payment", value: money(f.unpaidCancelledMinor), note: `${plural(f.unpaidCancelledCount, "booking")}, nothing received`, show: f.unpaidCancelledCount > 0 },
+  ].filter((x) => x.show);
+  const converted = (f.courses ?? []).filter((c) => c.agreedFeeCurrency && c.agreedFeeCurrency !== f.currency).length;
+
   return (
     <Panel className="flex flex-col">
       <span className={`self-start rounded-full px-3 py-1.5 text-xs font-medium text-ink ${f.currency === "PKR" ? "bg-mint" : f.currency === "GBP" ? "bg-sky" : "bg-lilac"}`}>{currencyLabel(f.currency)}</span>
 
       <button type="button" onClick={() => setOpen("gross")} className="group mt-6 flex items-end justify-between gap-4 rounded-2xl text-left">
         <span className="min-w-0">
-          <span className="block text-sm text-ink-soft">Gross booking value</span>
+          <span className="block text-sm text-ink-soft">Learner sales</span>
           <span className="block font-display text-5xl leading-tight text-ink tabular-nums">{money(f.grossMinor)}</span>
-          <span className="block text-xs text-ink-soft">{plural(f.sessions, "paid booking")}</span>
+          <span className="block text-xs text-ink-soft">{plural(f.sessions, "paid enrolment")}</span>
         </span>
         <span className="mb-1 inline-flex shrink-0 items-center gap-1 text-xs font-medium text-ink-soft transition-colors group-hover:text-ink">View<Chevron /></span>
       </button>
@@ -79,20 +90,20 @@ export function FinanceBreakdown({ f, period, query, repeatPercent, onChanged, h
       )}
 
       <div className="mt-4 divide-y divide-line">
-        <OpenRow label="Company revenue" dot="bg-brass" note={revenueNote} value={money(f.platformRevenueMinor)} onClick={() => setOpen("revenue")} />
-        <OpenRow label="Mentor payouts due" dot="bg-ink/25" note={f.payoutsPaidMinor ? `${money(f.payoutsPaidMinor)} already paid` : f.mentors.length ? plural(f.mentors.length, "mentor") : undefined} value={money(f.payoutsDueMinor)} onClick={() => setOpen("payouts")} />
+        <OpenRow label="Company profit" dot="bg-brass" note={revenueNote} value={money(f.platformRevenueMinor)} onClick={() => setOpen("revenue")} />
+        <OpenRow label="Mentor fees due" dot="bg-ink/25" note={f.payoutsPaidMinor ? `${money(f.payoutsPaidMinor)} already paid` : f.mentors.length ? plural(f.mentors.length, "mentor") : undefined} value={money(f.payoutsDueMinor)} onClick={() => setOpen("payouts")} />
       </div>
 
-      <dl className="mt-auto grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line pt-5 text-sm">
-        <Stat label="Promo discounts" value={money(f.discountsMinor)} />
-        <Stat label="Returning-student sessions" value={String(f.repeatSessions)} />
-        <Stat label="Credited to mentee balances" value={money(f.refundedMinor)} note={`${plural(f.refundedCount, "cancelled booking")}`} />
-        <Stat label="Balances held, all mentees" value={money(heldMinor)} note="Owed as future sessions" />
-        <Stat label="Cancelled before payment" value={money(f.unpaidCancelledMinor)} note={`${plural(f.unpaidCancelledCount, "booking")}, nothing received`} />
-      </dl>
+      {/* Leftovers from 1:1 sessions only show when there is something to report. */}
+      {extras.length > 0 && (
+        <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line pt-5 text-sm">
+          {extras.map((x) => <Stat key={x.label} label={x.label} value={x.value} note={x.note} />)}
+        </dl>
+      )}
+      {converted > 0 && <p className="mt-auto pt-5 text-xs text-ink-soft">{plural(converted, "mentor fee")} agreed in USD or GBP {converted === 1 ? "is" : "are"} counted in rupees at today&rsquo;s exchange rate.</p>}
 
-      {open === "gross" && <FinanceModal label="Gross booking value" eyebrow={`${currencyLabel(f.currency)} · ${period}`} title="Gross booking value" total={money(f.grossMinor)} totalNote={plural(f.sessions, "paid booking")} onClose={() => setOpen(null)}><GrossDetail f={f} /></FinanceModal>}
-      {open === "revenue" && <FinanceModal label="Company revenue" eyebrow={`${currencyLabel(f.currency)} · ${period}`} title="Company revenue" total={money(f.platformRevenueMinor)} totalNote={revenueTotalNote} onClose={() => setOpen(null)}><RevenueDetail f={f} repeatPercent={repeatPercent} /></FinanceModal>}
+      {open === "gross" && <FinanceModal label="Learner sales" eyebrow={`${currencyLabel(f.currency)} · ${period}`} title="Learner sales" total={money(f.grossMinor)} totalNote={plural(f.sessions, "paid enrolment")} onClose={() => setOpen(null)}><GrossDetail f={f} /></FinanceModal>}
+      {open === "revenue" && <FinanceModal label="Company profit" eyebrow={`${currencyLabel(f.currency)} · ${period}`} title="Company profit" total={money(f.platformRevenueMinor)} totalNote={revenueTotalNote} onClose={() => setOpen(null)}><RevenueDetail f={f} repeatPercent={repeatPercent} /></FinanceModal>}
       {open === "payouts" && <MentorPayoutsModal currency={f.currency} period={period} query={query} mentors={f.mentors} grossMinor={f.grossMinor} revenueMinor={f.platformRevenueMinor} payoutMinor={f.mentorPayoutsMinor} paidMinor={f.payoutsPaidMinor} dueMinor={f.payoutsDueMinor} onChanged={onChanged} onClose={() => setOpen(null)} />}
     </Panel>
   );

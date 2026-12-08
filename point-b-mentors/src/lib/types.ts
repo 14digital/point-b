@@ -105,8 +105,10 @@ export interface CourseFeedbackSummary {
 }
 export interface AdminCourse extends OwnCourse {
   revenueMinor: number;
-  /** Learner gross − mentor fee when the fee is in PKR; otherwise null. */
+  /** Learner gross − mentor fee, with a USD/GBP fee converted to PKR at today's rate. Null only without a rate. */
   companyRevenueMinor: number | null;
+  /** The mentor fee in PKR (today's rate when agreed in another currency). */
+  mentorFeePkrMinor?: number | null;
   feePaid: { createdAt: string; amountMinor: number; currency: Currency; reference: string | null } | null;
   feedback?: CourseFeedbackSummary;
 }

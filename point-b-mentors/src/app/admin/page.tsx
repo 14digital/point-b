@@ -632,7 +632,7 @@ function Mentors({ onOpenCourses }: { onOpenCourses: () => void }) {
       {noCourse > 0 && (
         <button type="button" onClick={() => setFilter("nocourse")} className="group flex w-full items-center gap-4 rounded-3xl bg-sky/50 px-5 py-4 text-left ring-1 ring-ink/5 transition-colors hover:bg-sky/80">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-ink"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden><circle cx="10" cy="7" r="3" /><path d="M4 17c.8-3.2 3.2-5 6-5s5.2 1.8 6 5" /></svg></span>
-          <span className="min-w-0 flex-1"><span className="block font-medium text-ink">{noCourse} active mentor{noCourse === 1 ? " has" : "s have"} no live course</span><span className="block text-sm text-ink-soft">They don&rsquo;t appear on the faculty page until a course of theirs is published.</span></span>
+          <span className="min-w-0 flex-1"><span className="block font-medium text-ink">{noCourse} active mentor{noCourse === 1 ? " has" : "s have"} no live course</span><span className="block text-sm text-ink-soft">They&rsquo;re on the faculty page with &ldquo;course dates coming soon&rdquo; until a course of theirs is published.</span></span>
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3.5 py-1.5 text-sm font-medium text-ink shadow-sm">Show<svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden className="transition-transform group-hover:translate-x-0.5"><path d="M7.5 5l5 5-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg></span>
         </button>
       )}
@@ -653,6 +653,7 @@ function MentorRow({ m, courses, coursesLoading, onSaved, onOpen, onOpenCourses 
   const savedCountry = countryIn(m.country);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [allCourses, setAllCourses] = useState(false);
   const dirty = country !== savedCountry || level !== m.level || status !== m.status;
 
   async function save() {
@@ -667,56 +668,61 @@ function MentorRow({ m, courses, coursesLoading, onSaved, onOpen, onOpenCourses 
   const revenue = published.reduce((n, c) => n + c.revenueMinor, 0);
   const company = published.reduce((n, c) => n + (c.companyRevenueMinor ?? 0), 0);
   const prices = published.map((c) => c.priceMinor).filter((x): x is number => x != null);
-  const coursePrice = !prices.length ? "—" : Math.min(...prices) === Math.max(...prices) ? formatMoney(prices[0], "PKR") : `${formatMoney(Math.min(...prices), "PKR")}–${formatMoney(Math.max(...prices), "PKR")}`;
+  const coursePrice = !prices.length ? "—" : Math.min(...prices) === Math.max(...prices) ? formatMoney(prices[0], "PKR") : `From ${formatMoney(Math.min(...prices), "PKR")}`;
+  // Two courses keep every card the same height; the rest open in place.
+  const shown = allCourses ? courses : courses.slice(0, 2);
+  const hidden = courses.length - 2;
   const feesOwed = published.filter((c) => !c.feePaid);
+
+  const arrow = <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
   return (
     <div className="flex flex-col overflow-hidden rounded-[1.75rem] bg-white ring-1 ring-line transition-shadow hover:shadow-[0_20px_50px_-36px_rgba(17,17,17,0.35)]">
-      <div className="p-6 pb-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <Avatar name={m.user.name} size="h-12 w-12 text-base" />
-            <div className="min-w-0">
-              <p className="flex flex-wrap items-center gap-2 font-display text-[1.6rem] capitalize leading-tight text-ink">{m.user.name}{m.isDemo && <Badge>Demo</Badge>}</p>
-              <p className="truncate text-xs text-ink-soft">{m.user.email}</p>
+      <div className="p-6">
+        <div className="flex items-start gap-4">
+          <Avatar name={m.user.name} size="h-14 w-14 text-lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-3">
+              <p className="flex min-w-0 flex-wrap items-center gap-2 font-display text-[1.65rem] capitalize leading-tight text-ink">{m.user.name}{m.isDemo && <Badge>Demo</Badge>}</p>
+              <Badge tone={TONE[m.status]}>{STATUS_LABEL[m.status]}</Badge>
             </div>
+            <p className="mt-0.5 truncate text-sm text-ink-soft">{m.user.email}</p>
+            <p className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-ink">
+              <span className="inline-flex items-center gap-1.5">{m.country && <Flag country={m.country} className="h-3 w-[18px]" />}{m.country || <span className="text-ink-soft">Country not set</span>}</span>
+              <span aria-hidden className="text-ink/20">•</span>
+              <span>{LEVEL_LABEL[m.level]}</span>
+              <span aria-hidden className="text-ink/20">•</span>
+              <span>{m.rating ? <>★ {m.rating.toFixed(1)} <span className="text-ink-soft">({m.reviewCount})</span></> : <span className="text-ink-soft">No reviews yet</span>}</span>
+            </p>
           </div>
-          <Badge tone={TONE[m.status]}>{STATUS_LABEL[m.status]}</Badge>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-1.5 text-xs text-ink">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-paper px-2.5 py-1">{m.country && <Flag country={m.country} className="h-3 w-[18px]" />}{m.country || "Country not set"}</span>
-          <span className="rounded-full bg-paper px-2.5 py-1">{LEVEL_LABEL[m.level]}</span>
-          <span className="rounded-full bg-paper px-2.5 py-1">{m.rating ? <>★ {m.rating.toFixed(1)} <span className="text-ink-soft">({m.reviewCount})</span></> : <span className="text-ink-soft">No reviews yet</span>}</span>
-          {m.status === "ACTIVE" && !m.hasPayoutDetails && <span className="rounded-full bg-lemon px-2.5 py-1 text-ink">No payout details</span>}
-          {m.status === "ACTIVE" && <a href={`/mentors/${m.slug}`} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-xs font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline">Public profile<svg width="11" height="11" viewBox="0 0 20 20" fill="none" aria-hidden><path d="M7 13L13 7M8 7h5v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></a>}
-        </div>
+        {((m.status === "ACTIVE" && !m.hasPayoutDetails) || feesOwed.length > 0) && (
+          <div className="mt-4 flex flex-wrap gap-2 text-xs">
+            {m.status === "ACTIVE" && !m.hasPayoutDetails && <span className="inline-flex items-center gap-1.5 rounded-full bg-lemon px-3 py-1 font-medium text-ink"><span className="h-1.5 w-1.5 rounded-full bg-amber" />No payout details</span>}
+            {feesOwed.length > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-peach px-3 py-1 font-medium text-ink"><span className="h-1.5 w-1.5 rounded-full bg-rust" />{feesOwed.length} mentor fee{feesOwed.length === 1 ? "" : "s"} to pay</span>}
+          </div>
+        )}
 
-        <dl className="mt-5 grid grid-cols-3 divide-x divide-line rounded-2xl bg-paper/70 py-3.5">
-          <div className="px-4">
-            <dt className="text-[11px] uppercase tracking-[0.1em] text-ink-soft">Course price</dt>
-            <dd className="mt-1 whitespace-nowrap font-display text-xl tabular-nums text-ink">{coursePrice}</dd>
-          </div>
-          <div className="px-4">
-            <dt className="text-[11px] uppercase tracking-[0.1em] text-ink-soft">Learners</dt>
-            <dd className="mt-1 font-display text-xl tabular-nums text-ink">{learners}</dd>
-          </div>
-          <div className="px-4">
-            <dt className="text-[11px] uppercase tracking-[0.1em] text-ink-soft">Company share</dt>
-            <dd className="mt-1 whitespace-nowrap font-display text-xl tabular-nums text-ink" title={`${formatMoney(revenue, "PKR")} learner gross`}>{formatMoney(company, "PKR")}</dd>
-          </div>
+        <dl className="mt-5 grid grid-cols-3 gap-2">
+          {([["bg-sky/50", "Course price", coursePrice, undefined], ["bg-mint/60", "Learners", String(learners), undefined], ["bg-peach/50", "Company share", formatMoney(company, "PKR"), `${formatMoney(revenue, "PKR")} learner gross`]] as const).map(([tone, label, value, title]) => (
+            <div key={label} className={`min-w-0 rounded-2xl ${tone} px-4 py-3`} title={title}>
+              <dt className="truncate text-xs text-ink/60">{label}</dt>
+              <dd className="mt-1 truncate text-lg font-semibold tracking-[-0.01em] tabular-nums text-ink">{value}</dd>
+            </div>
+          ))}
         </dl>
 
-        <div className="mt-4">
-          <div className="mb-2 flex items-baseline justify-between gap-2">
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-ink-soft">Courses</p>
-            {feesOwed.length > 0 && <span className="text-xs text-amber-dark">{feesOwed.length} fee{feesOwed.length === 1 ? "" : "s"} still to pay</span>}
-          </div>
-          {coursesLoading ? <Skeleton className="h-16 rounded-2xl" /> : !courses.length ? (
-            <p className="rounded-2xl border border-dashed border-ink/15 px-4 py-4 text-center text-sm text-ink-soft">No courses yet. The mentor plans them from their dashboard.</p>
+        <div className="mt-5">
+          <p className="mb-2 text-sm font-medium text-ink">Courses{courses.length > 0 && <span className="ml-1.5 font-normal text-ink-soft">{courses.length}</span>}</p>
+          {coursesLoading ? <Skeleton className="h-14 rounded-2xl" /> : !courses.length ? (
+            <div className="flex items-center gap-3 rounded-2xl bg-paper/70 px-4 py-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-ink-soft ring-1 ring-line"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M3 5.5c2.5-1 4.8-1 7 .5 2.2-1.5 4.5-1.5 7-.5v10c-2.5-1-4.8-1-7 .5-2.2-1.5-4.5-1.5-7-.5z" /><path d="M10 6v10" /></svg></span>
+              <span className="min-w-0 text-sm"><span className="block text-ink">No courses yet</span><span className="block text-xs text-ink-soft">The mentor plans them from their dashboard.</span></span>
+            </div>
           ) : (
             <ul className="space-y-2">
-              {courses.map((c) => (
+              {shown.map((c) => (
                 <li key={c.id}>
                   <button type="button" onClick={onOpenCourses} className="flex w-full items-center gap-3 rounded-2xl bg-paper/70 px-4 py-3 text-left transition-colors hover:bg-paper">
                     <span className="min-w-0 flex-1">
@@ -733,34 +739,41 @@ function MentorRow({ m, courses, coursesLoading, onSaved, onOpen, onOpenCourses 
               ))}
             </ul>
           )}
+          {!coursesLoading && hidden > 0 && (
+            <button type="button" onClick={() => setAllCourses((v) => !v)} aria-expanded={allCourses}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-ink/15 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-paper/70">
+              {allCourses ? "Show fewer" : `Show ${hidden} more course${hidden === 1 ? "" : "s"}`}
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden className={`transition-transform ${allCourses ? "rotate-180" : ""}`}><path d="M5 8l5 5 5-5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="flex-1 space-y-4 border-t border-line bg-paper/40 p-6">
-        <p className="text-xs font-medium uppercase tracking-[0.12em] text-ink-soft">Settings</p>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Level"><select className="input bg-white" value={level} onChange={(e) => setLevel(e.target.value as Level)}>{(Object.keys(LEVEL_LABEL) as Level[]).map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}</select></Field>
-          <Field label="Status"><select className="input bg-white" value={status} onChange={(e) => setStatus(e.target.value)}>{["ONBOARDING", "ACTIVE", "PAUSED", "SUSPENDED"].map((st) => <option key={st} value={st}>{STATUS_LABEL[st]}</option>)}</select></Field>
-        </div>
-        <div>
-          <span className="mb-1.5 block text-sm font-medium text-ink">Country</span>
-          <CountrySelect value={country} onChange={setCountry} />
-          <p className="mt-1.5 text-xs text-ink-soft">{country ? "Shown on their faculty profile." : `Not recognised: "${m.country}". Choose a country.`}</p>
-        </div>
-        {msg && <Alert>{msg}</Alert>}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-4">
-        <button type="button" onClick={onOpen} className="inline-flex items-center gap-1 text-sm font-medium text-ink underline-offset-4 hover:underline">Details, profile &amp; payouts<svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden><path d="M7.5 4.5 13 10l-5.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          {dirty
-            ? <span className="inline-flex items-center gap-2 text-xs text-amber-dark"><span className="h-1.5 w-1.5 rounded-full bg-amber" />Unsaved changes</span>
-            : <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden className="text-forest"><path d="M4 10.5l4 4 8-9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>All changes saved</span>}
-          <div className="flex gap-2">
-            {dirty && <Button size="sm" variant="ghost" disabled={busy} onClick={reset}>Discard</Button>}
-            <Button size="sm" disabled={!dirty || busy} onClick={save}>{busy ? <Spinner /> : "Save changes"}</Button>
+      <div className="mt-auto border-t border-line px-6 py-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block"><span className="mb-1.5 block text-xs font-medium text-ink-soft">Level</span><select className="input bg-white" value={level} onChange={(e) => setLevel(e.target.value as Level)}>{(Object.keys(LEVEL_LABEL) as Level[]).map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}</select></label>
+          <label className="block"><span className="mb-1.5 block text-xs font-medium text-ink-soft">Status</span><select className="input bg-white" value={status} onChange={(e) => setStatus(e.target.value)}>{["ONBOARDING", "ACTIVE", "PAUSED", "SUSPENDED"].map((st) => <option key={st} value={st}>{STATUS_LABEL[st]}</option>)}</select></label>
+          <div className="sm:col-span-2">
+            <span className="mb-1.5 block text-xs font-medium text-ink-soft">Country <span className="font-normal">· shown on their faculty profile</span></span>
+            <CountrySelect value={country} onChange={setCountry} invalid={!country} />
+            {!country && <p className="mt-1.5 text-xs text-rust">Not recognised: &ldquo;{m.country}&rdquo;. Choose a country.</p>}
           </div>
         </div>
+        {msg && <div className="mt-4"><Alert>{msg}</Alert></div>}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-paper/50 px-6 py-3.5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+          <button type="button" onClick={onOpen} className="inline-flex items-center gap-1 text-sm font-medium text-ink underline-offset-4 hover:underline">Details &amp; payouts{arrow}</button>
+          {m.status === "ACTIVE" && <a href={`/mentors/${m.slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-ink-soft underline-offset-4 hover:text-ink hover:underline">Public profile<svg width="12" height="12" viewBox="0 0 20 20" fill="none" aria-hidden><path d="M7 13L13 7M8 7h5v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg></a>}
+        </div>
+        {dirty ? (
+          <div className="flex items-center gap-2">
+            <span className="mr-1 hidden items-center gap-1.5 text-xs text-amber-dark sm:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-amber" />Unsaved</span>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={reset}>Discard</Button>
+            <Button size="sm" disabled={busy} onClick={save}>{busy ? <Spinner /> : "Save changes"}</Button>
+          </div>
+        ) : <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" aria-hidden className="text-forest"><path d="M4 10.5l4 4 8-9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>Saved</span>}
       </div>
     </div>
   );

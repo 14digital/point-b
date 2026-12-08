@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../common/notifications.service';
 import { emailDate, webUrl } from '../common/email-template';
 import { money } from '../common/currency';
+import { exchangeRates, toPkr } from '../common/fx';
 import { BookingsService } from '../bookings/bookings.service';
 import { PUBLIC_REVIEW } from '../mentors/mentors.service';
 import { ApproveCourseDto, CourseDraftDto, CourseFeePaidDto, ReturnCourseDto, SuggestCourseDto, UpdateLiveCourseDto } from './courses.dto';
@@ -149,16 +150,18 @@ export class CoursesService {
   }
 
   /**
-   * The faculty: active mentors with at least one live course still running, each with their courses and rating.
-   * A mentor with nothing on offer isn't listed, so the page stays to the people actually teaching.
+   * The faculty: every active mentor, each with their live courses and rating. Those teaching now come first;
+   * the rest are listed too, and their page says no course is open yet.
    */
   async faculty() {
     const courses = await this.listLive();
-    const ids = [...new Set(courses.map((c) => c.mentor.id))];
-    const mentors = await this.prisma.mentorProfile.findMany({ where: { id: { in: ids } }, include: { user: { select: { name: true } } } });
+    const all = await this.prisma.mentorProfile.findMany({ where: { status: 'ACTIVE' }, include: { user: { select: { name: true } } } });
+    const teaching = (id: string) => courses.some((c) => c.mentor.id === id);
+    const mentors = all.sort((a, b) => Number(teaching(b.id)) - Number(teaching(a.id)) || a.user.name.localeCompare(b.user.name));
+    const ids = mentors.map((m) => m.id);
     const ratings = await Promise.all(ids.map((id) => this.prisma.review.aggregate({ where: { booking: { mentorId: id }, ...PUBLIC_REVIEW }, _avg: { rating: true }, _count: true })));
-    return ids.map((id, i) => {
-      const m = mentors.find((x) => x.id === id)!;
+    return mentors.map((m, i) => {
+      const id = m.id;
       return {
         id: m.id, slug: m.slug, name: m.user.name, title: m.title, organization: m.organization, country: m.country, photoUrl: m.photoUrl,
         introduction: m.introduction, expertise: m.expertise, industries: m.industries, languages: m.languages, verified: m.verified,
@@ -428,15 +431,18 @@ export class CoursesService {
       }),
     ]);
     const avg = (vals: number[]) => (vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null);
+    const rates = rows.some((r) => r.mentorFeeCurrency !== 'PKR') ? (await exchangeRates(this.prisma))?.rates : null;
     return rows.map((r) => {
       const revenueMinor = revenue.find((x) => x.courseId === r.id)?._sum.priceMinor ?? 0;
-      // Company share = learner gross − fixed mentor fee when both are the same currency (learner price is always PKR).
-      const companyRevenueMinor = r.mentorFeeCurrency === 'PKR' ? revenueMinor - r.mentorFeeMinor : null;
+      // Company share = learner gross − the fixed mentor fee. Learners always pay in PKR, so a fee in USD or GBP
+      // is converted at today's rate (null only if no rate has ever been fetched).
+      const mentorFeePkrMinor = toPkr(r.mentorFeeMinor, r.mentorFeeCurrency, rates);
+      const companyRevenueMinor = mentorFeePkrMinor == null ? null : revenueMinor - mentorFeePkrMinor;
       const mine = feedback.filter((f) => f.booking.courseId === r.id);
       const published = mine.filter((f) => (f.status ?? 'APPROVED') === 'APPROVED');
       return {
         ...this.shapeFull(r, counts.get(r.id) ?? 0),
-        revenueMinor, companyRevenueMinor,
+        revenueMinor, companyRevenueMinor, mentorFeePkrMinor,
         feePaid: paid.find((x) => x.courseId === r.id) ?? null,
         feedback: {
           count: mine.length,

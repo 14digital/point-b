@@ -65,7 +65,7 @@ export function FacultyTile({ m, className = "" }: { m: { slug: string; name: st
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent px-5 pb-5 pt-20 text-white">
         <p className="font-display text-[1.6rem] leading-tight">{m.name}</p>
         <p className="mt-1 line-clamp-1 text-sm text-white/80">{m.title}{m.organization ? ` · ${m.organization}` : ""}</p>
-        {m.courses.length > 0 && <p className="mt-3 inline-flex rounded-full bg-white/20 px-3 py-1 text-xs backdrop-blur">{m.courses.length} course{m.courses.length === 1 ? "" : "s"} open</p>}
+        <p className="mt-3 inline-flex rounded-full bg-white/20 px-3 py-1 text-xs backdrop-blur">{m.courses.length > 0 ? `${m.courses.length} course${m.courses.length === 1 ? "" : "s"} open` : "Course dates coming soon"}</p>
       </div>
     </Link>
   );

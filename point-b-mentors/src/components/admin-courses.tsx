@@ -43,12 +43,12 @@ export function AdminCourses({ onChanged }: { onChanged?: () => void }) {
           ["Waiting for review", String(waiting), waiting ? "Price and publish them" : "All caught up", "bg-lilac", ic(<><circle cx="10" cy="10" r="7" /><path d="M10 6.5V10l2.5 2" /></>)],
           ["Live now", String(live.length), `${list.filter((c) => c.status === "CLOSED").length} with enrolment closed`, "bg-mint", ic(<><path d="M3 5.5c2.5-1 4.8-1 7 .5 2.2-1.5 4.5-1.5 7-.5v10c-2.5-1-4.8-1-7 .5-2.2-1.5-4.5-1.5-7-.5z" /><path d="M10 6v10" /></>)],
           ["Learners enrolled", String(learners), "across all courses", "bg-sky", ic(<><circle cx="7.5" cy="7" r="2.6" /><circle cx="13.8" cy="7.8" r="2.1" /><path d="M2.5 16.5c.6-2.8 2.6-4.4 5-4.4s4.4 1.6 5 4.4M12.6 12.2c2.4-.3 4.3 1.1 4.9 4" /></>)],
-          ["Company share", formatMoney(company, "PKR"), `${formatMoney(revenue, "PKR")} learner gross`, "bg-peach", ic(<><rect x="2.5" y="5" width="15" height="11" rx="2.5" /><path d="M2.5 8.5h15M6 13h3" /></>)],
+          ["Company profit", formatMoney(company, "PKR"), `${formatMoney(revenue, "PKR")} learner sales − mentor fees`, "bg-peach", ic(<><rect x="2.5" y="5" width="15" height="11" rx="2.5" /><path d="M2.5 8.5h15M6 13h3" /></>)],
         ] as const).map(([l, v, note, tone, icon]) => (
           <div key={l} className={`rounded-3xl ${tone} p-5`}>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-brass-dark">{l}</p>
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/70 text-brass-dark">{icon}</span>
+              <p className="text-sm font-medium text-ink">{l}</p>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/70 text-ink">{icon}</span>
             </div>
             <p className="mt-3 font-display text-4xl leading-none text-ink tabular-nums">{v}</p>
             <p className="mt-2 text-xs text-ink/60">{note}</p>
@@ -90,8 +90,8 @@ function CourseAdminRow({ c, onUpdate }: { c: AdminCourse; onUpdate: (c: AdminCo
           {published ? (
             <span className="hidden min-w-[16rem] grid-cols-3 gap-2 md:grid lg:min-w-[20rem]">
               <EarnCell label="Learner gross" value={formatMoney(c.revenueMinor, "PKR")} />
-              <EarnCell label="Mentor fee" value={formatMoney(c.mentorFeeMinor, c.mentorFeeCurrency)} muted />
-              <EarnCell label="Company share" value={c.companyRevenueMinor == null ? "—" : formatMoney(c.companyRevenueMinor, "PKR")} strong />
+              <EarnCell label="Mentor fee" value={formatMoney(c.mentorFeeMinor, c.mentorFeeCurrency)} note={feeInPkr(c)} muted />
+              <EarnCell label="Company profit" value={c.companyRevenueMinor == null ? "—" : formatMoney(c.companyRevenueMinor, "PKR")} strong />
             </span>
           ) : (
             <span className="hidden text-right sm:block">
@@ -148,12 +148,12 @@ function CourseAdminRow({ c, onUpdate }: { c: AdminCourse; onUpdate: (c: AdminCo
                 <div className="bg-ink px-4 py-3 text-white">
                   <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-white/60">Earnings from this course</p>
                   <p className="mt-1 font-display text-2xl tabular-nums">{c.companyRevenueMinor == null ? "—" : formatMoney(c.companyRevenueMinor, "PKR")}</p>
-                  <p className="text-xs text-white/65">Company share · learner gross − mentor fee</p>
+                  <p className="text-xs text-white/65">Company profit · learner sales − mentor fee{c.mentorFeeCurrency !== "PKR" ? " (at today’s rate)" : ""}</p>
                 </div>
                 <dl className="grid grid-cols-3 divide-x divide-line bg-paper/80 text-center">
                   <div className="px-2 py-3"><dt className="text-[10px] uppercase tracking-[0.1em] text-ink-soft">Learner gross</dt><dd className="mt-1 text-sm font-medium tabular-nums text-ink">{formatMoney(c.revenueMinor, "PKR")}</dd></div>
-                  <div className="px-2 py-3"><dt className="text-[10px] uppercase tracking-[0.1em] text-ink-soft">Mentor fee</dt><dd className="mt-1 text-sm font-medium tabular-nums text-ink">{formatMoney(c.mentorFeeMinor, c.mentorFeeCurrency)}</dd></div>
-                  <div className="px-2 py-3"><dt className="text-[10px] uppercase tracking-[0.1em] text-ink-soft">Company</dt><dd className="mt-1 text-sm font-medium tabular-nums text-ink">{c.companyRevenueMinor == null ? "—" : formatMoney(c.companyRevenueMinor, "PKR")}</dd></div>
+                  <div className="px-2 py-3"><dt className="text-[10px] uppercase tracking-[0.1em] text-ink-soft">Mentor fee</dt><dd className="mt-1 text-sm font-medium tabular-nums text-ink">{formatMoney(c.mentorFeeMinor, c.mentorFeeCurrency)}{feeInPkr(c) && <span className="block text-[11px] font-normal text-ink-soft">{feeInPkr(c)}</span>}</dd></div>
+                  <div className="px-2 py-3"><dt className="text-[10px] uppercase tracking-[0.1em] text-ink-soft">Profit</dt><dd className="mt-1 text-sm font-medium tabular-nums text-ink">{c.companyRevenueMinor == null ? "—" : formatMoney(c.companyRevenueMinor, "PKR")}</dd></div>
                 </dl>
                 {c.feedback && (
                   <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs text-ink-soft">
@@ -330,11 +330,14 @@ function Roster({ id }: { id: string }) {
   );
 }
 
-function EarnCell({ label, value, muted, strong }: { label: string; value: string; muted?: boolean; strong?: boolean }) {
+/** A fee agreed in USD or GBP, shown in rupees at today's rate: "≈ Rs 111,600". */
+const feeInPkr = (c: AdminCourse) => (c.mentorFeeCurrency !== "PKR" && c.mentorFeePkrMinor != null ? `≈ ${formatMoney(c.mentorFeePkrMinor, "PKR")}` : undefined);
+
+function EarnCell({ label, value, note, muted, strong }: { label: string; value: string; note?: string; muted?: boolean; strong?: boolean }) {
   return (
     <span className={`rounded-2xl px-2.5 py-2 text-left ring-1 ring-ink/5 ${strong ? "bg-ink text-white" : "bg-white/90 text-ink"}`}>
       <span className={`block text-[10px] uppercase tracking-[0.1em] ${strong ? "text-white/55" : "text-ink-soft"}`}>{label}</span>
-      <span className={`mt-0.5 block truncate text-sm tabular-nums ${strong ? "font-semibold" : muted ? "font-medium text-ink-soft" : "font-medium"}`}>{value}</span>
+      <span className={`mt-0.5 block truncate text-sm tabular-nums ${strong ? "font-semibold" : muted ? "font-medium text-ink-soft" : "font-medium"}`}>{value}{note && <span className="block text-[11px] font-normal text-ink-soft">{note}</span>}</span>
     </span>
   );
 }

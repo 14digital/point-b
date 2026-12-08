@@ -1,6 +1,6 @@
 import { saveMentorPhoto } from '../mentors/mentor-photo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ApplicationStatus, MentorCategory, MentorLevel, Prisma } from '@prisma/client';
+import { ApplicationStatus, Currency, MentorCategory, MentorLevel, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { DailyService } from '../calls/daily.service';
@@ -17,8 +17,7 @@ export const EDIT_LINK_DAYS = 14;
 /** Pakistan is local; anywhere else is international. Decides the mentor's listing and currency. */
 const categoryFor = (country: string): MentorCategory => (/pakistan/i.test(country) ? 'LOCAL' : 'INTERNATIONAL');
 export const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
-import { reportCurrencies } from '../common/currency';
-import { convert } from '../common/fx';
+import { convert, exchangeRates, toPkr } from '../common/fx';
 import { DEFAULT_PRICES, commissionRules, visitorPricing, currencyFor, groupPercent, priceFor, tierRule, feeForBooking } from '../common/pricing';
 import { AdminEditApplicationDto } from '../applications/applications.dto';
 import { InterviewDto, InterviewSlotSettingsDto, PricingRuleDto, ScorecardDto, SettingDto, UpdateMentorAdminDto } from './admin.dto';
@@ -510,7 +509,7 @@ export class AdminService {
     const sessionPaid = paid.filter((b) => !isCourse(b));
     const coursePaid = paid.filter(isCourse);
     const courseIdsFromBookings = [...new Set(coursePaid.map((b) => b.courseId!).filter(Boolean))];
-    const [publishedCourses, courseFeePayouts] = await Promise.all([
+    const [publishedCoursesRaw, courseFeePayouts] = await Promise.all([
       this.prisma.course.findMany({
         where: {
           status: { in: ['LIVE', 'CLOSED'] },
@@ -528,7 +527,15 @@ export class AdminService {
         select: { courseId: true, amountMinor: true, currency: true, createdAt: true },
       }),
     ]);
-    const feePaidByCourse = new Map(courseFeePayouts.filter((p) => p.courseId).map((p) => [p.courseId!, p]));
+    // Learners pay in PKR, so course fees agreed in USD or GBP are reported in PKR at today's rate. That keeps each
+    // course's sales and its mentor fee in one place, and company profit = sales − fees. The agreed amount is kept too.
+    const rates = [...publishedCoursesRaw.map((c) => c.mentorFeeCurrency), ...courseFeePayouts.map((p) => p.currency)].some((c) => c !== 'PKR') ? (await exchangeRates(this.prisma))?.rates : null;
+    const inPkr = <T extends { amount: number; currency: Currency }>(x: T) => { const v = toPkr(x.amount, x.currency, rates); return v == null ? x : { ...x, amount: v, currency: 'PKR' as Currency }; };
+    const publishedCourses = publishedCoursesRaw.map((c) => {
+      const f = inPkr({ amount: c.mentorFeeMinor, currency: c.mentorFeeCurrency });
+      return { ...c, mentorFeeMinor: f.amount, mentorFeeCurrency: f.currency, agreedFeeMinor: c.mentorFeeMinor, agreedFeeCurrency: c.mentorFeeCurrency };
+    });
+    const feePaidByCourse = new Map(courseFeePayouts.filter((p) => p.courseId).map((p) => { const f = inPkr({ amount: p.amountMinor, currency: p.currency }); return [p.courseId!, { ...p, amountMinor: f.amount, currency: f.currency }]; }));
 
     // Each 1:1 booking's fee was fixed when it was made; older ones use today's tier rate.
     const feeFor = (b: (typeof sessionPaid)[number]) => feeForBooking(b, rules.tier[b.mentor.level]);
@@ -548,7 +555,7 @@ export class AdminService {
     };
     const tierConfigured = Object.values(rules.tier).some((v) => v != null);
 
-    const finance = reportCurrencies([...paid, ...cancelled, ...publishedCourses.map((c) => ({ currency: c.mentorFeeCurrency }))]).map((currency) => {
+    const finance = [...new Set<Currency>(['PKR', ...[...paid, ...cancelled, ...publishedCourses.map((c) => ({ currency: c.mentorFeeCurrency }))].map((r) => r.currency)])].map((currency) => {
       const allRows = paid.filter((b) => b.currency === currency);
       const sessions = sessionPaid.filter((b) => b.currency === currency);
       const enrolments = coursePaid.filter((b) => b.currency === currency);
@@ -576,7 +583,7 @@ export class AdminService {
         const paidFee = feePaidByCourse.get(c.id);
         return {
           id: c.id, title: c.title, mentorId: c.mentor.id, mentorName: c.mentor.user.name,
-          enrolments: mine.length, grossMinor: gross, mentorFeeMinor: c.mentorFeeMinor,
+          enrolments: mine.length, grossMinor: gross, mentorFeeMinor: c.mentorFeeMinor, agreedFeeMinor: c.agreedFeeMinor, agreedFeeCurrency: c.agreedFeeCurrency,
           companyMinor: gross - c.mentorFeeMinor, feePaid: !!paidFee, feePaidAt: paidFee?.createdAt ?? null,
         };
       }).sort((a, b) => b.grossMinor - a.grossMinor || b.mentorFeeMinor - a.mentorFeeMinor);
