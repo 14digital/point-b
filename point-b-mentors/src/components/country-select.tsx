@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Flag, countryAliases, countryNames } from "./flag";
 
 export const isLocalCountry = (country: string) => /pakistan/i.test(country);
@@ -15,7 +16,9 @@ export function CountrySelect({ value, onChange, invalid, id }: { value: string;
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number; maxList: number } | null>(null);
 
   const matches = useMemo(() => {
     if (!open) return [];
@@ -27,9 +30,27 @@ export function CountrySelect({ value, onChange, invalid, id }: { value: string;
 
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: MouseEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !pop.current?.contains(t)) setOpen(false); };
     document.addEventListener("mousedown", away);
     return () => document.removeEventListener("mousedown", away);
+  }, [open]);
+
+  // The list floats above the page (in a portal), so a card with overflow hidden can't clip it.
+  // It opens below the field, or above it when there isn't room.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const r = box.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom - 16, above = r.top - 16;
+      const up = below < 300 && above > below;
+      const room = Math.max(160, (up ? above : below) - 70);
+      setPlace({ left: r.left, width: r.width, maxList: Math.min(320, room), ...(up ? { bottom: window.innerHeight - r.top + 8 } : { top: r.bottom + 8 }) });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, true);
+    return () => { window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true); };
   }, [open]);
 
   useEffect(() => {
@@ -51,8 +72,8 @@ export function CountrySelect({ value, onChange, invalid, id }: { value: string;
         </span>
         <svg width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden className={`shrink-0 text-ink-soft transition-transform ${open ? "rotate-180" : ""}`}><path d="M5 8l5 5 5-5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
-      {open && (
-        <div className="absolute left-0 right-0 z-30 mt-2 animate-[pop_160ms_ease-out] overflow-hidden rounded-2xl bg-white shadow-[0_24px_60px_-20px_rgba(17,17,17,0.35)] ring-1 ring-ink/10">
+      {open && place && createPortal(
+        <div ref={pop} style={{ position: "fixed", left: place.left, width: place.width, top: place.top, bottom: place.bottom }} className="z-[90] animate-[pop_160ms_ease-out] overflow-hidden rounded-2xl bg-white shadow-[0_24px_60px_-20px_rgba(17,17,17,0.35)] ring-1 ring-ink/10">
           <div className="border-b border-line p-2">
             <input autoFocus className="w-full rounded-xl bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-soft/60" placeholder="Search countries" value={q} aria-label="Search countries"
               onChange={(e) => { setQ(e.target.value); setActive(0); }}
@@ -63,7 +84,7 @@ export function CountrySelect({ value, onChange, invalid, id }: { value: string;
                 if (e.key === "Enter") { e.preventDefault(); if (matches[active]) choose(matches[active]); }
               }} />
           </div>
-          <ul ref={list} role="listbox" className="max-h-56 overflow-y-auto overscroll-contain p-1">
+          <ul ref={list} role="listbox" style={{ maxHeight: place.maxList }} className="overflow-y-auto overscroll-contain p-1">
             {matches.length === 0 && <li className="px-3 py-4 text-center text-sm text-ink-soft">No country found</li>}
             {matches.map((n, i) => (
               <li key={n} role="option" aria-selected={n === value}>
@@ -75,7 +96,8 @@ export function CountrySelect({ value, onChange, invalid, id }: { value: string;
               </li>
             ))}
           </ul>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

@@ -87,3 +87,10 @@ export function convert(minor: number, from: Currency, to: Currency, rates: Reco
   if (!a || !b) return null;
   return Math.round(tidy(((minor / 100) / a) * b) * 100);
 }
+
+/** A conversion into rupees for reports, to the nearest rupee (no tidy price rounding). Null if today's rates don't cover the currency. */
+export function toPkr(minor: number, from: Currency, rates: Record<string, number> | null | undefined): number | null {
+  if (from === 'PKR') return minor;
+  const a = rates?.[from], b = rates?.PKR;
+  return a && b ? Math.round((minor / a) * b / 100) * 100 : null; // whole rupees
+}

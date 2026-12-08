@@ -56,7 +56,7 @@
   --color-mint: var(--color-mint);
   --color-lemon: var(--color-lemon);
   --color-lilac: var(--color-lilac);
-  --font-display: var(--font-fraunces);
+  --font-display: "Display Dollar", var(--font-fraunces);
   --font-sans: var(--font-inter);
 }
 
@@ -69,6 +69,13 @@ body {
 ::selection {
   background: var(--color-brass-pale);
   color: var(--color-ink);
+}
+
+/* The serif's "$" has a double stroke; headings borrow a single-stroke "$" from the system sans instead. */
+@font-face {
+  font-family: "Display Dollar";
+  src: local("Helvetica Neue"), local("HelveticaNeue"), local("Helvetica"), local("Arial"), local("Segoe UI"), local("Roboto");
+  unicode-range: U+0024;
 }
 
 .font-display {
